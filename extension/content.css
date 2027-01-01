@@ -15,8 +15,26 @@ html[data-jf-ready] [data-jf-stories-tab] {
 }
 
 html[data-jf-ready] [data-jf-stories-tab="sidebar"] {
-  width: 48px;
+  width: 100%;
+  container-type: inline-size;
+  grid-template-columns: 48px 1fr;
   margin-block: 6px;
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 400;
+}
+
+/* Instagram expands the sidebar on hover without changing the viewport. */
+@container (min-width: 120px) {
+  [data-jf-stories-tab="sidebar"]::after {
+    content: attr(aria-label);
+    justify-self: start;
+    margin-inline-start: 4px;
+  }
+}
+
+html[data-jf-ready] [data-jf-stories-bar] [data-jf-stories-tab="sidebar"] {
+  font-weight: 700;
 }
 
 [data-jf-stories-tab]::before {

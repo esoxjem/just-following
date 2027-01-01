@@ -721,7 +721,8 @@ test('Stories follows Instagram from the bottom bar to the desktop sidebar witho
   const reels = slot('/reels/', 'Reels');
   const p = page(`<div id="bar">${home}${search}${reels}</div>`, '/?variant=following', { showStoriesTab: true });
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.ok(p.document.querySelector('a[aria-label="Stories"]'));
+  const mobile = p.document.querySelector('a[aria-label="Stories"]');
+  assert.equal(p.window.getComputedStyle(mobile).width, '44px');
   p.document.getElementById('bar').innerHTML = home + reels + slot('/direct/inbox/', 'Messages') + search;
   await new Promise(resolve => setTimeout(resolve, 0));
   const links = p.document.querySelectorAll('a[aria-label="Stories"]');
@@ -729,6 +730,11 @@ test('Stories follows Instagram from the bottom bar to the desktop sidebar witho
   assert.equal(links[0].previousElementSibling.textContent, 'Home');
   assert.equal(links[0].nextElementSibling.textContent, 'Reels');
   assert.equal(links[0].target, '');
+  // Zen expands the sidebar from 48px to 214px without resizing the viewport.
+  const sidebar = p.window.getComputedStyle(links[0]);
+  assert.equal(sidebar.width, '100%', 'the label and icon share the full menu row');
+  assert.equal(sidebar.containerType, 'inline-size');
+  assert.equal(sidebar.fontWeight, '400');
   p.change({ showStoriesTab: { newValue: false } });
   assert.equal(p.document.querySelector('a[aria-label="Stories"]'), null);
 });
@@ -742,6 +748,7 @@ test('the Stories grid keeps desktop navigation visible without reserving bottom
   const stories = p.document.querySelector('a[aria-label="Stories"]');
   assert.equal(stories?.getAttribute('aria-current'), 'page');
   assert.equal(p.window.getComputedStyle(stories).visibility, 'visible');
+  assert.equal(p.window.getComputedStyle(stories).fontWeight, '700');
   assert.equal(p.window.getComputedStyle(p.document.querySelector('a')).visibility, 'visible');
   assert.equal(p.document.documentElement.hasAttribute('data-jf-has-stories-bar'), false);
   assert.equal(p.window.getComputedStyle(p.document.querySelector('article')).visibility, 'hidden');
