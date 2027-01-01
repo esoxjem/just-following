@@ -20,11 +20,6 @@ Instagram may briefly show an ad before its label loads.
 [Install Just Following from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/just-following/)
 for Firefox 142+ or a compatible Zen version. This listing receives future updates.
 
-If you installed from `just-following1`, note your toolbar settings, disable that
-copy in `about:addons`, then install from the link above and reapply your settings.
-Firefox stores preferences separately for the two add-on IDs. Refresh any open
-Instagram tabs after switching.
-
 ### Temporary development install
 
 1. Open `about:debugging#/runtime/this-firefox`.

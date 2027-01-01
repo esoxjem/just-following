@@ -31,7 +31,7 @@ Keep the original Firefox ID `just-following@local.just-following` permanently.
 The `local` suffix is part of the published ID. Firefox delivers updates by ID.
 Before signing or editing the listing, run `npm run amo -- get` and verify that
 the ID above resolves to AMO listing `3100948` (slug `just-following`).
-The duplicate listing `just-following1` is reserved for migration notices.
+Never submit releases to the duplicate listing `just-following1`.
 
 Run the release checks and rebuild:
 
