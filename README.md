@@ -4,6 +4,17 @@ Instagram’s Following feed by default. Hide Explore, the Reels feed, and label
 
 Click the toolbar button for settings. Preferences stay in your browser. No analytics or backend.
 
+With **Hide Stories** off, enable **Show Stories tab** to add Stories after Home
+in the desktop sidebar and after Search in the mobile bottom bar. It opens a grid
+of Instagram’s own Story buttons in the current tab. Select Home to return to Following.
+If the carousel layout isn’t recognized, it stays in a single row.
+
+**Hide suggestions and ads** hides and mutes Stories labeled **Ad** or
+**Sponsored** in the account header and uses Instagram’s own controls to skip
+them. It also hides labeled ads in the desktop viewer’s side previews.
+If the viewer is paused or Next is unavailable, the ad stays hidden.
+Instagram may briefly show an ad before its label loads.
+
 ## Firefox / Zen
 
 Requires Firefox 142+ or a compatible Zen version.

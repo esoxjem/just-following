@@ -22,12 +22,12 @@ async function popup(saved = {}, set) {
   return { win, doc: win.document, writes, saved, change };
 }
 
-test('popup loads four labeled switches with agreed defaults and saved overrides', async () => {
-  const p = await popup({ hideStories: true });
+test('popup loads five labeled switches with agreed defaults and saved overrides', async () => {
+  const p = await popup({ showStoriesTab: true });
   const inputs = [...p.doc.querySelectorAll('input[type="checkbox"]')];
-  assert.equal(inputs.length, 4);
+  assert.equal(inputs.length, 5);
   for (const input of inputs) {
-    assert.equal(input.checked, true, input.name);
+    assert.equal(input.checked, input.name !== 'hideStories', input.name);
     assert.ok(input.labels.length, input.name);
     assert.equal(input.disabled, false);
   }
@@ -35,11 +35,36 @@ test('popup loads four labeled switches with agreed defaults and saved overrides
   assert.equal(p.writes.length, 0);
 });
 
-test('the suggestion switch explains that it also hides sponsored posts', async () => {
+test('the suggestion switch explains that it covers sponsored posts and Story ads', async () => {
   const p = await popup();
   const label = p.doc.querySelector('[name="hideSuggestions"]').labels[0];
   assert.match(label.textContent, /Hide suggestions and ads/);
   assert.match(label.textContent, /Suggested accounts, posts, and sponsored posts/);
+  assert.match(label.textContent, /skips Story ads/i);
+});
+
+test('Show Stories tab is opt-in and respects Hide Stories without forgetting the choice', async () => {
+  const p = await popup();
+  const toggle = p.doc.querySelector('[name="showStoriesTab"][role="switch"]');
+  assert.ok(toggle, 'Stories tab switch');
+  assert.match(toggle.labels[0].textContent, /Show Stories tab.*sidebar.*bottom/i);
+  assert.doesNotMatch(toggle.labels[0].textContent, /new tab/i);
+  assert.equal(toggle.checked, false);
+  toggle.click();
+  await tick();
+  assert.deepEqual({ ...p.writes[0] }, { showStoriesTab: true });
+  assert.equal(toggle.checked, true);
+  p.doc.querySelector('[name="hideStories"]').click();
+  await tick();
+  assert.equal(toggle.disabled, true);
+  assert.match(toggle.labels[0].textContent, /Turn off Hide Stories/);
+  p.doc.querySelector('[name="hideStories"]').click();
+  await tick();
+  assert.equal(toggle.disabled, false);
+  assert.equal(toggle.checked, true);
+  p.doc.querySelector('#reset').click();
+  await tick();
+  assert.equal(toggle.checked, false);
 });
 
 test('switches save only their own preference and retain the other options', async () => {

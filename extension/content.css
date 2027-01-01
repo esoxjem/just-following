@@ -4,6 +4,130 @@ html[data-jf-ready][data-jf-route="redirecting"] [role="main"] {
   visibility: hidden !important;
 }
 
+/* A segmented Story ring using Instagram's current text color. */
+html[data-jf-ready] [data-jf-stories-tab] {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 44px;
+  height: 44px;
+  color: rgb(var(--ig-primary-text, 0, 0, 0)) !important;
+}
+
+html[data-jf-ready] [data-jf-stories-tab="sidebar"] {
+  width: 48px;
+  margin-block: 6px;
+}
+
+[data-jf-stories-tab]::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-dasharray='12.5 4' transform='rotate(11 12 12)'/%3E%3Cpath d='M10 7.5v9l7-4.5z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Stories uses the Home document. Outline its native house only inside the grid. */
+[data-jf-stories-bar] [data-jf-home-icon] path {
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 2.1px;
+  stroke-linejoin: round;
+  transform: scale(.92);
+  transform-origin: center;
+}
+
+[data-jf-stories-bar] [data-jf-stories-tab]::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-dasharray='12.5 4' transform='rotate(11 12 12)'/%3E%3Cpath fill-rule='evenodd' d='M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16M10 7.5v9l7-4.5z'/%3E%3C/svg%3E");
+}
+
+html[data-jf-route="stories-only"] {
+  overflow: hidden !important;
+  /* Match the tray when the feed's background is hidden. */
+  background-color: rgb(var(--ig-primary-background)) !important;
+}
+
+html[data-jf-route="stories-only"] body,
+html[data-jf-route="stories-only"] body :not([data-jf-rail], [data-jf-rail] *, [data-jf-stories], [data-jf-stories] *,
+                                            [data-jf-stories-bar], [data-jf-stories-bar] *) {
+  visibility: hidden !important;
+}
+
+html[data-jf-route="stories-only"] [data-jf-rail],
+html[data-jf-route="stories-only"] [data-jf-stories],
+html[data-jf-route="stories-only"] [data-jf-stories-bar] {
+  visibility: visible !important;
+}
+
+[data-jf-stories] {
+  text-align: center;
+}
+
+[data-jf-stories] h1 {
+  font-size: 16px;
+  font-weight: 600;
+  padding: 16px;
+}
+
+/* Instagram measures the carousel to decide how many Stories to mount. */
+html[data-jf-route="stories-only"] [data-jf-carousel] {
+  position: fixed !important;
+  min-width: var(--jf-tray-width) !important;
+}
+
+[data-jf-rail] [data-jf-grid] {
+  position: fixed !important;
+  inset: 56px 0 0 !important;
+  width: min(100%, 630px) !important;
+  height: auto !important;
+  margin: 0 auto !important;
+  padding-block: 12px 24px !important;
+  box-sizing: border-box;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  align-content: start;
+  justify-items: center;
+  row-gap: 16px;
+}
+
+[data-jf-rail] [data-jf-grid="row"] {
+  padding-inline: 0 !important;
+  grid-auto-rows: max-content;
+  align-items: start;
+  row-gap: 12px;
+}
+
+/* Let the native label below each avatar use the width of its grid cell. */
+[data-jf-grid="row"] > * > div + div {
+  max-width: 100% !important;
+}
+
+[data-jf-grid="row"] > * > div + div span {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  text-wrap: balance;
+  text-align: center;
+}
+
+/* Keep the last row above Instagram's mobile navigation. */
+html[data-jf-has-stories-bar] [data-jf-grid] {
+  bottom: 50px !important;
+}
+
+/* Only the desktop list has a sizing item. */
+[data-jf-rail] [data-jf-grid] > li:first-child {
+  display: none !important;
+}
+
+[data-jf-rail] [data-jf-grid] > li + li {
+  position: relative !important;
+  transform: none !important;
+}
+
 /* Native Instagram wordmark from its public navigation (2026-10-18).
    CSS leaves React's children intact during hydration and later rerenders. */
 html[data-jf-ready] [data-jf-wordmark] > * {
@@ -32,6 +156,30 @@ html[data-jf-ready][data-jf-hide-standalone-videos] article[data-jf-standalone-v
 /* content.js marks Instagram content and entry points to hide. */
 html[data-jf-ready] [data-jf-hidden]:not(article) {
   display: none !important;
+}
+
+/* Keep the Story mounted so Instagram owns playback, timing, and navigation. */
+[data-jf-story-ad],
+[data-jf-story-ad] * {
+  visibility: hidden !important;
+}
+
+[data-jf-story-ad] [data-jf-story-control],
+[data-jf-story-ad] [data-jf-story-control] * {
+  visibility: visible !important;
+}
+
+[data-jf-story-ad="hidden"]::after {
+  content: "Ad hidden";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  visibility: visible !important;
+  pointer-events: none;
+  color: #eee;
+  font-size: 14px;
+  font-weight: 500;
 }
 
 /* Zero-height articles stall Instagram's virtual list. Keep a measurable slot. */

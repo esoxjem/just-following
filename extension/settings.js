@@ -4,7 +4,8 @@ globalThis.JFSettings = (() => {
     hideExplore: true,
     blockReels: true,
     hideSuggestions: true,
-    hideStories: false
+    hideStories: false,
+    showStoriesTab: false
   });
   function normalize(saved = {}) {
     return Object.fromEntries(Object.entries(defaults).map(([key, value]) =>

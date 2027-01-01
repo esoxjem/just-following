@@ -8,7 +8,7 @@ test('settings default to the agreed focus options and reject invalid saved valu
   const path = new URL('../extension/settings.js', import.meta.url);
   if (existsSync(path)) win.eval(readFileSync(path, 'utf8'));
   assert.ok(win.JFSettings, 'Shared settings are available');
-  const expected = { hideExplore: true, blockReels: true, hideSuggestions: true, hideStories: false };
+  const expected = { hideExplore: true, blockReels: true, hideSuggestions: true, hideStories: false, showStoriesTab: false };
   assert.deepEqual(JSON.parse(JSON.stringify(win.JFSettings.defaults)), expected);
   assert.deepEqual(JSON.parse(JSON.stringify(win.JFSettings.normalize({ enabled: false, hideStories: true, blockReels: 'false', unknown: true }))), { ...expected, hideStories: true });
   win.close();

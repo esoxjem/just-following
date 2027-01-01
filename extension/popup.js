@@ -10,6 +10,10 @@
   let loaded = false;
   function render() {
     for (const input of inputs) { input.checked = settings[input.name]; input.disabled = saving; }
+    document.querySelector('[name="showStoriesTab"]').disabled = saving || settings.hideStories;
+    document.querySelector('#stories-hint').textContent = settings.hideStories
+      ? 'Turn off Hide Stories to use this option.'
+      : 'Add Stories to the desktop sidebar and mobile bottom bar.';
     options.disabled = false;
     reset.disabled = saving;
   }

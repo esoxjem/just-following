@@ -50,6 +50,251 @@ test('opening Home replaces the recommended feed with native Following', () => {
   p.window.close();
 });
 
+test('the Stories URL follows the usual Home redirect until the switch is enabled', () => {
+  const p = page('<main>Home</main>', '/#jf-stories');
+  assert.deepEqual(p.redirects, ['https://www.instagram.com/?variant=following']);
+});
+
+test('Stories has a stable heading and loading announcement until the native buttons arrive', async () => {
+  const p = page('<main><div data-pagelet="story_tray"><div role="progressbar"></div></div></main>', '/#jf-stories', { showStoriesTab: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const heading = p.document.querySelector('h1');
+  assert.equal(heading?.textContent, 'Stories');
+  assert.equal(p.window.getComputedStyle(heading).visibility, 'visible');
+  assert.equal(p.document.querySelector('[role="status"]')?.textContent, 'Loading Stories…');
+  const story = p.document.createElement('button');
+  story.setAttribute('aria-label', 'Story by friend');
+  p.document.querySelector('[data-pagelet]').replaceChildren(story);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(p.document.querySelector('h1'), heading);
+  assert.equal(p.document.querySelector('[role="status"]'), null);
+  assert.equal(p.window.getComputedStyle(story).visibility, 'visible');
+  p.window.history.pushState({}, '', '/stories/friend/123/');
+  p.window.dispatchEvent(new p.window.PopStateEvent('popstate'));
+  assert.equal(heading.isConnected, false);
+  assert.equal(story.closest('[data-jf-rail]'), null);
+});
+
+test('the Stories tab keeps only the native Home rail and its paging controls', async () => {
+  const p = page(`<nav>Home</nav><main><header>Instagram</header><div role="presentation">
+    <div><ul><li><div role="button" aria-label="Story by friend, not seen">Friend</div></li></ul></div>
+    <button>Next</button></div>
+    <article style="visibility:visible"><a href="/stories/author/1/">Post author</a>Post</article></main>
+    <aside>Suggestions</aside><footer>Messages</footer>`, '/#jf-stories', { showStoriesTab: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(p.redirects, []);
+  for (const node of p.document.querySelectorAll('[role="button"], button')) {
+    assert.equal(p.window.getComputedStyle(node).visibility, 'visible', node.textContent);
+  }
+  for (const node of p.document.querySelectorAll('nav, header, article, article a, aside, footer')) {
+    assert.equal(p.window.getComputedStyle(node).visibility, 'hidden', node.textContent);
+  }
+});
+
+test('the Stories tab keeps paging arrows outside the list when Instagram mounts the tray late', async () => {
+  const p = page('<main><article>Feed</article></main>', '/#jf-stories', { showStoriesTab: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  p.document.querySelector('main').insertAdjacentHTML('afterbegin', `<div data-pagelet="story_tray">
+    <div><div role="presentation"><ul><li><div role="button" aria-label="Story by friend"></div></li></ul></div>
+    <button aria-label="Next"></button></div></div>`);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(p.window.getComputedStyle(p.document.querySelector('button[aria-label="Next"]')).visibility, 'visible');
+  assert.notEqual(p.window.getComputedStyle(p.document.querySelector('ul')).display, 'grid', 'an unfamiliar tray retains native paging');
+  assert.equal(p.window.getComputedStyle(p.document.querySelector('article')).visibility, 'hidden');
+});
+
+test('the Stories grid reflows native items while preserving the carousel spacer and viewer styles', async () => {
+  const p = page(`<main><div data-pagelet="story_tray"><div id="carousel"><div role="presentation"><div>
+    <ul><li style="transform:translateX(2079px);width:1px">&nbsp;</li>
+      <li style="transform:translateX(0px)"><div role="button" aria-label="Story by friend"></div></li>
+      <li style="transform:translateX(104px)"><div role="button" aria-label="Story by another"></div></li>
+    </ul></div></div><button aria-label="Next"></button></div></div><article><ul><li>Post</li></ul></article></main>`,
+    '/#jf-stories', { showStoriesTab: true });
+  const list = p.document.querySelector('ul');
+  // jsdom has no layout engine. Instagram's sizing item spans all 20 slots.
+  Object.defineProperty(list, 'scrollWidth', { value: 2080 });
+  const carousel = p.document.getElementById('carousel');
+  const tile = list.lastElementChild;
+  const story = tile.firstElementChild;
+  const style = node => p.window.getComputedStyle(node);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(style(list).display, 'grid');
+  assert.equal(style(list).overflowY, 'auto');
+  assert.equal(carousel.style.getPropertyValue('--jf-tray-width'), '2080px');
+  assert.equal(style(tile).transform, 'none');
+  assert.equal(style(list.firstElementChild).transform, 'translateX(2079px)');
+  assert.equal(style(list.firstElementChild).display, 'none', 'the sizing item must not take a grid cell');
+  assert.notEqual(style(p.document.querySelector('article ul')).display, 'grid');
+  assert.equal(tile.firstElementChild, story);
+  p.window.history.pushState({}, '', '/stories/person/123/');
+  p.window.dispatchEvent(new p.window.PopStateEvent('popstate'));
+  assert.equal(style(tile).transform, 'translateX(104px)');
+  assert.notEqual(style(list).display, 'grid');
+  assert.equal(carousel.style.getPropertyValue('--jf-tray-width'), '');
+  assert.notEqual(style(list.firstElementChild).display, 'none');
+});
+
+test('the mobile Stories grid lets Instagram mount the padded row and keeps Your story intact', async () => {
+  const p = page(`<main><div data-pagelet="story_tray"><div id="scroller">
+    <div style="display:flex; flex-direction:row; padding-left:0px; padding-right:800px">
+      <div role="button">Your story</div><div role="button" aria-label="Story by friend"></div>
+    </div></div></div></main>`, '/#jf-stories', { showStoriesTab: true });
+  const scroller = p.document.getElementById('scroller');
+  const row = scroller.firstElementChild;
+  const own = row.firstElementChild;
+  const root = p.document.documentElement;
+  root.style.setProperty('--ig-primary-background', '12, 16, 20');
+  Object.defineProperty(scroller, 'scrollWidth', { value: 1834 });
+  let updates = 0;
+  scroller.addEventListener('scroll', () => {
+    updates++;
+    if (updates !== 1) return;
+    row.style.paddingRight = '0px';
+    row.insertAdjacentHTML('beforeend', '<div role="button" aria-label="Story by another"></div>');
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(p.window.getComputedStyle(row).display, 'grid');
+  // jsdom leaves the custom property unresolved. Safari resolves the native tray color.
+  assert.match(p.window.getComputedStyle(root).backgroundColor, /--ig-primary-background|rgb\(12, 16, 20\)/);
+  assert.equal(scroller.style.getPropertyValue('--jf-tray-width'), '1834px');
+  assert.equal(updates, 1);
+  assert.equal(row.children.length, 3);
+  assert.equal(row.firstElementChild, own);
+  assert.notEqual(p.window.getComputedStyle(own).display, 'none');
+  p.window.history.pushState({}, '', '/stories/friend/123/');
+  p.window.dispatchEvent(new p.window.PopStateEvent('popstate'));
+  assert.equal(p.window.getComputedStyle(row).display, 'flex');
+  assert.equal(p.window.getComputedStyle(root).backgroundColor, 'rgba(0, 0, 0, 0)');
+  assert.equal(scroller.style.getPropertyValue('--jf-tray-width'), '');
+});
+
+test('Safari Story rows fit wrapped usernames without changing the native avatar or viewer', async () => {
+  const p = page(`<style>
+      .name { max-width: 66px; }
+      .handle { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+    </style>
+    <main><div data-pagelet="story_tray"><div id="scroller">
+      <div style="flex-direction:row;padding-left:0px;padding-right:800px">
+        <div role="button" aria-label="Story by friend"><div><span><img width="74"></span></div>
+          <div class="name"><span><span class="handle">a_long_story_handle</span></span></div>
+        </div>
+      </div>
+    </div></div></main>`, '/#jf-stories', { showStoriesTab: true });
+  const scroller = p.document.getElementById('scroller');
+  Object.defineProperty(scroller, 'scrollWidth', { value: 1834 });
+  const style = selector => p.window.getComputedStyle(p.document.querySelector(selector));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(style('#scroller > div').gridAutoRows, 'max-content');
+  assert.equal(style('.name').maxWidth, '100%');
+  assert.equal(style('.handle').whiteSpace, 'normal');
+  assert.equal(style('.handle').overflowWrap, 'anywhere');
+  assert.equal(style('.handle').overflow, 'visible');
+  assert.notEqual(style('.handle').textOverflow, 'ellipsis');
+  assert.equal(p.document.querySelector('img').width, 74);
+  p.window.history.pushState({}, '', '/stories/friend/123/');
+  p.window.dispatchEvent(new p.window.PopStateEvent('popstate'));
+  assert.equal(style('.name').maxWidth, '66px');
+  assert.equal(style('.handle').whiteSpace, 'nowrap');
+  assert.equal(style('.handle').textOverflow, 'ellipsis');
+});
+
+test('the Stories tab restores native sizing if Instagram replaces the grid with a different layout', async () => {
+  const p = page(`<main><div data-pagelet="story_tray"><div id="carousel"><div role="presentation">
+    <ul><li style="width:1px; transform:translateX(935px)"></li>
+      <li><div role="button" aria-label="Historia de alguien"></div></li></ul>
+    </div></div></div></main>`, '/#jf-stories', { showStoriesTab: true });
+  const list = p.document.querySelector('ul');
+  Object.defineProperty(list, 'scrollWidth', { value: 936 });
+  const carousel = p.document.getElementById('carousel');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(p.window.getComputedStyle(list).display, 'grid');
+  list.outerHTML = '<ul><li><button>Story</button></li></ul>';
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(carousel.style.getPropertyValue('--jf-tray-width'), '');
+  assert.notEqual(p.window.getComputedStyle(p.document.querySelector('ul')).display, 'grid');
+  assert.equal(p.window.getComputedStyle(p.document.querySelector('button')).visibility, 'visible');
+});
+
+test('the grid remeasures a growing tray without changing or replacing the Story buttons', async () => {
+  const p = page(`<main><div data-pagelet="story_tray"><div role="presentation">
+    <ul><li style="width:1px; transform:translateX(935px)"></li>
+      <li><div role="button" aria-label="Story by friend"></div></li></ul>
+    </div></div></main>`, '/#jf-stories', { showStoriesTab: true });
+  const list = p.document.querySelector('ul');
+  const tray = p.document.querySelector('[data-pagelet]');
+  const story = list.querySelector('[role="button"]');
+  Object.defineProperty(list, 'scrollWidth', { value: 936, writable: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(p.window.getComputedStyle(tray).position, 'fixed');
+  list.firstElementChild.style.transform = 'translateX(1663px)';
+  list.scrollWidth = 1664;
+  list.insertAdjacentHTML('beforeend', '<li><div role="button" aria-label="Story by another"></div></li>');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(tray.style.getPropertyValue('--jf-tray-width'), '1664px');
+  assert.equal(list.querySelector('[role="button"]'), story);
+});
+
+test('an empty Stories tab explains the missing rail until Instagram supplies Stories', async () => {
+  const p = page('<main><div data-pagelet="story_tray"></div><article>Feed</article></main>', '/#jf-stories', { showStoriesTab: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const status = p.document.querySelector('[role="status"]');
+  assert.equal(status?.textContent, 'No Stories available.');
+  assert.equal(p.window.getComputedStyle(status).visibility, 'visible');
+  assert.equal(p.window.getComputedStyle(p.document.querySelector('article')).visibility, 'hidden');
+  p.document.querySelector('[data-pagelet]').innerHTML = '<a href="/stories/person/123/">Story</a>';
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(status.isConnected, false);
+  assert.equal(p.window.getComputedStyle(p.document.querySelector('a')).visibility, 'visible');
+});
+
+test('a Story viewer close link leads back to the Stories tab instead of Following', async () => {
+  const p = page('<main></main>', '/#jf-stories', { showStoriesTab: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  p.window.history.pushState({}, '', '/stories/person/123/');
+  p.document.querySelector('main').innerHTML = '<a href="/">Close</a>';
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(p.document.querySelector('a').href, 'https://www.instagram.com/#jf-stories');
+});
+
+test('the Stories tab conceals Home during settings load and never plays hidden feed media', async () => {
+  let finish;
+  const p = page('<main><article><video></video></article></main>', '/#jf-stories',
+    new Promise(resolve => { finish = resolve; }));
+  const video = p.document.querySelector('video');
+  let pauses = 0;
+  video.pause = () => { pauses++; };
+  assert.equal(p.window.getComputedStyle(video).visibility, 'hidden');
+  video.dispatchEvent(new p.window.Event('play'));
+  assert.equal(pauses, 1);
+  finish({ blockReels: false, hideSuggestions: false, showStoriesTab: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  video.dispatchEvent(new p.window.Event('play'));
+  assert.equal(pauses, 2);
+  assert.equal(p.window.getComputedStyle(video).visibility, 'hidden');
+  p.change({ hideStories: { newValue: true } });
+  assert.deepEqual(p.redirects, ['https://www.instagram.com/?variant=following']);
+});
+
+test('the Stories tab lets Instagram play a Story and returns to the rail if closing drops the fragment', async () => {
+  const p = page('<main><div aria-label="Stories"><button>Next</button></div><article>Feed</article></main>', '/#jf-stories', { showStoriesTab: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  p.window.history.pushState({}, '', '/stories/person/123/');
+  p.window.dispatchEvent(new p.window.PopStateEvent('popstate'));
+  const video = p.document.createElement('video');
+  let pauses = 0;
+  video.pause = () => { pauses++; };
+  p.document.querySelector('article').append(video);
+  video.dispatchEvent(new p.window.Event('play'));
+  assert.equal(pauses, 0);
+  assert.equal(p.window.getComputedStyle(video).visibility, 'visible');
+  video.remove();
+  p.window.history.replaceState({}, '', '/');
+  p.window.dispatchEvent(new p.window.PopStateEvent('popstate'));
+  assert.deepEqual(p.redirects, []);
+  assert.equal(p.window.getComputedStyle(p.document.querySelector('button')).visibility, 'visible');
+  assert.equal(p.window.getComputedStyle(p.document.querySelector('article')).visibility, 'hidden');
+});
+
 test('Following is marked as the safe feed without redirecting', () => {
   const p = page('<main><article>A followed photo</article></main>');
   assert.equal(p.document.documentElement.dataset.jfRoute, 'following');
@@ -80,6 +325,230 @@ for (const path of ['/stories/person/123/', '/stories/highlights/123/']) {
     p.window.close();
   });
 }
+
+test('a sponsored Story is hidden and muted before advancing once, without touching the feed', async () => {
+  const p = page(`<main><article><header><span>Ad</span><button aria-label="Pause"></button></header>
+    <video id="feed"></video></article></main>
+    <section><header><a href="/brand/">Brand</a><span>1h</span>
+      <div role="button"><svg aria-label="Pause"></svg></div></header>
+      <video id="story"></video><a id="shop" href="/shop/">Learn more</a>
+      <button aria-label="Next"></button><button aria-label="Close"></button>
+    </section>`, '/stories/friend/123/', {});
+  const { document, window } = p;
+  const style = selector => window.getComputedStyle(document.querySelector(selector));
+  const story = document.getElementById('story');
+  const interactions = [];
+  document.addEventListener('click', event => interactions.push({
+    button: event.target.getAttribute('aria-label'), hidden: style('#story').visibility, muted: story.muted
+  }));
+  story.pause = () => interactions.push('pause');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(style('#story').visibility, 'visible');
+  document.querySelector('section header span').textContent = 'Sponsored';
+  await new Promise(resolve => setTimeout(resolve, 0));
+  for (const selector of ['#story', '#shop', 'section header a']) {
+    assert.equal(style(selector).visibility, 'hidden', selector);
+  }
+  for (const selector of ['#feed', '[aria-label="Next"]', 'section [aria-label="Pause"]', '[aria-label="Close"]']) {
+    assert.equal(style(selector).visibility, 'visible', selector);
+  }
+  assert.equal(story.muted, true);
+  assert.equal(document.getElementById('feed').muted, false);
+  assert.notEqual(style('section').display, 'none');
+  story.dispatchEvent(new window.Event('play'));
+  document.querySelector('section').append(document.createElement('div'));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(interactions, [{ button: 'Next', hidden: 'hidden', muted: true }]);
+  assert.deepEqual(p.redirects, []);
+});
+
+test('only the active, enabled Story control advances an ad, including when Instagram reuses the viewer', async () => {
+  const p = page(`<button aria-label="Next" id="feed"></button>
+    <section><header><span>Ad</span><button aria-label="Play"></button></header>
+      <a href="/shop/"><span role="button" aria-label="Next" id="shop"></span></a>
+      <button hidden aria-label="Next" id="preview"></button>
+      <div role="button" id="forward" aria-disabled="true"><svg aria-label="Next"></svg></div>
+    </section>`, '/stories/friend/2/', {});
+  const { document } = p;
+  const clicks = [];
+  document.addEventListener('click', event => { event.preventDefault(); clicks.push(event.target.id); });
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+  await settle();
+  const control = document.querySelector('header button');
+  control.setAttribute('aria-label', 'Pause');
+  await settle();
+  assert.deepEqual(clicks, []);
+  document.getElementById('forward').removeAttribute('aria-disabled');
+  await settle();
+  assert.deepEqual(clicks, ['forward']);
+  const label = document.querySelector('header span');
+  label.textContent = '1h';
+  await settle();
+  control.setAttribute('aria-label', 'Play');
+  label.textContent = 'Sponsored';
+  await settle();
+  assert.deepEqual(clicks, ['forward']);
+  control.setAttribute('aria-label', 'Pause');
+  await settle();
+  assert.deepEqual(clicks, ['forward', 'forward']);
+});
+
+test('the ad switch hides a paused Story without resuming it and restores the original audio state', async () => {
+  const p = page(`<section><div><div><a href="/example/">Author</a><div><span>Sponsored</span></div></div>
+    <div><button aria-label="Play"></button><button aria-label="More options"></button></div></div>
+    <video></video><audio></audio></section>`, '/stories/example/42/', { hideSuggestions: false });
+  const { document, window } = p;
+  const video = document.querySelector('video');
+  const audio = document.querySelector('audio');
+  audio.muted = true;
+  let plays = 0;
+  document.querySelector('button').onclick = () => plays++;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(window.getComputedStyle(video).visibility, 'visible');
+  p.change({ hideSuggestions: { newValue: true } });
+  assert.equal(window.getComputedStyle(video).visibility, 'hidden');
+  assert.equal(window.getComputedStyle(document.querySelector('button')).visibility, 'visible');
+  assert.equal(video.muted, true);
+  p.change({ hideSuggestions: { newValue: false } });
+  assert.equal(window.getComputedStyle(video).visibility, 'visible');
+  assert.equal(video.muted, false);
+  assert.equal(audio.muted, true);
+  assert.equal(plays, 0);
+});
+
+test('desktop Stories hide sponsored previews on both sides without advancing the active Story', async () => {
+  const preview = (id, author, label) => `<div><a id="${id}" role="link" href="/stories/${id}/123/">
+    <img><div></div><div><div><img></div><div><span>${author}</span></div>
+      <span><div><div><span>${label}</span></div></div></span></div>
+    </a></div>`;
+  const p = page(`<section>
+    ${preview('previous', 'Brand', 'Ad')}
+    <div><header><a href="/friend/">Friend</a><button aria-label="Pause"></button></header>
+      <video></video><button aria-label="Next"></button></div>
+    ${preview('next', 'Another brand', 'Sponsored')}
+    ${preview('friend', 'Sponsored', '1h')}
+    ${preview('other', 'Ad', '2h')}
+  </section>`, '/stories/friend/123/', {});
+  const { document, window } = p;
+  const style = selector => window.getComputedStyle(document.querySelector(selector));
+  let clicks = 0;
+  document.addEventListener('click', () => clicks++);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(style('#previous').display, 'none');
+  assert.equal(style('#next').display, 'none');
+  for (const selector of ['#friend', '#other', 'video', '[aria-label="Next"]']) {
+    assert.notEqual(style(selector).display, 'none');
+    assert.equal(style(selector).visibility, 'visible');
+  }
+  assert.equal(document.querySelector('video').muted, false);
+  assert.equal(clicks, 0);
+  p.change({ hideSuggestions: { newValue: false } });
+  assert.notEqual(style('#previous').display, 'none');
+  assert.notEqual(style('#next').display, 'none');
+});
+
+test('previews, captions and the author name never hide an ordinary Story', async () => {
+  const p = page(`<section aria-hidden="true"><header><span>Sponsored</span><button aria-label="Pause"></button></header>
+      <button aria-label="Next"></button></section>
+    <section><header><a href="/sponsored/"><span>Sponsored</span></a><span>1h</span>
+      <button aria-label="Pause"></button></header>
+      <h4>Sponsored</h4><video></video><button aria-label="Next"></button></section>`, '/stories/friend/2/', {});
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(p.document.querySelector('[data-jf-story-ad]'), null);
+  assert.equal(p.window.getComputedStyle(p.document.querySelector('h4')).visibility, 'visible');
+  assert.equal(p.document.querySelector('video').muted, false);
+});
+
+test('a reused Story returns to normal when its Ad label changes, even without a Next control', async () => {
+  const p = page(`<section><header><span>1h</span><button aria-label="Pause"></button></header>
+    <video></video></section>`, '/stories/example/123/');
+  const label = p.document.querySelector('span');
+  const video = p.document.querySelector('video');
+  for (const [text, hidden] of [['Ad', true], ['Paid partnership with a friend', false], ['Adventures', false], ['Ad', true]]) {
+    label.firstChild.data = text;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(p.window.getComputedStyle(video).visibility, hidden ? 'hidden' : 'visible', text);
+    assert.equal(video.muted, hidden, text);
+  }
+  p.window.history.pushState({}, '', '/?variant=following');
+  p.window.dispatchEvent(new p.window.PopStateEvent('popstate'));
+  assert.equal(video.muted, false);
+  assert.equal(p.window.getComputedStyle(video).visibility, 'visible');
+});
+
+test('removing the ad cleans up its frame, and a link above the header is never treated as progress', async () => {
+  const p = page(`<section><a href="/shop/">Visit site</a>
+    <header><span>Ad</span><button aria-label="Pause"></button></header><video></video></section>`,
+    '/stories/example/42/');
+  const frame = p.document.querySelector('section');
+  const video = frame.querySelector('video');
+  assert.equal(p.window.getComputedStyle(frame.querySelector('a')).visibility, 'hidden');
+  assert.equal(video.muted, true);
+  frame.remove();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(frame.hasAttribute('data-jf-story-ad'), false);
+  assert.equal(frame.querySelector('[data-jf-story-control]'), null);
+  assert.equal(video.muted, false);
+});
+
+test('the ad placeholder is reserved for a missing or unsafe forward control', async () => {
+  const p = page(`<div><div><a href="/brand/">Brand</a><span>Ad</span>
+      <button aria-label="Menu"></button><button aria-label="Close"></button></div>
+    <a href="/shop/"><div role="presentation"><div></div><div></div></div></a>
+    <div role="presentation" hidden><div></div><div id="forward"></div></div>
+    <img>
+  </div>`, '/stories/friend/123/', {});
+  const { document } = p;
+  const taps = [];
+  document.addEventListener('pointerup', event => taps.push(event.target.id));
+  const placeholder = [...document.styleSheets[0].cssRules].find(rule => rule.style?.content?.includes('Ad hidden'));
+  const showing = () => !!document.querySelector(placeholder.selectorText.replace('::after', ''));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(taps, []);
+  assert.equal(showing(), true);
+  document.getElementById('forward').parentElement.hidden = false;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(taps, ['forward']);
+  assert.equal(showing(), false);
+  assert.equal(p.window.getComputedStyle(document.querySelector('img')).visibility, 'hidden');
+});
+
+test('a mobile ad is hidden and gets one forward tap while Close remains usable', async () => {
+  const p = page(`<div><div id="header">
+    <div><a href="/brand/"><span>Ad</span></a><div><span id="badge">1h</span></div></div>
+    <div role="button"><svg aria-label="Menu"></svg></div>
+    <div role="button"><svg aria-label="Close"></svg></div>
+    </div>
+    <div role="presentation"><div></div><div id="forward"></div></div>
+    <a href="/shop/" id="shop">Sponsored</a><img id="creative">
+  </div>`, '/stories/example/42/', { hideSuggestions: true });
+  const { document, window } = p;
+  const events = [];
+  for (const type of ['pointerdown', 'pointerup', 'click']) {
+    document.addEventListener(type, event => events.push([event.type, event.target.id, event.pointerType]));
+  }
+  const style = selector => window.getComputedStyle(document.querySelector(selector));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(style('#creative').visibility, 'visible');
+  document.getElementById('badge').textContent = 'Ad';
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(style('#creative').visibility, 'hidden');
+  assert.equal(style('#shop').visibility, 'hidden');
+  assert.equal(style('#forward').visibility, 'visible');
+  assert.equal(style('[aria-label="Close"]').visibility, 'visible');
+  const late = document.createElement('video');
+  document.getElementById('creative').replaceWith(late);
+  late.dispatchEvent(new window.Event('play'));
+  assert.equal(late.muted, true);
+  late.muted = false;
+  late.dispatchEvent(new window.Event('volumechange'));
+  assert.equal(late.muted, true);
+  document.getElementById('badge').textContent = '1h';
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(late.muted, false);
+  assert.equal(style('video').visibility, 'visible');
+  assert.deepEqual(events, [['pointerdown', 'forward', 'touch'], ['pointerup', 'forward', 'touch']]);
+});
 
 test('a hidden Story video cannot play while its redirect is pending', async () => {
   const p = page('<main><article><video></video></article></main>', '/stories/friend/123/', { hideStories: true });
@@ -157,6 +626,125 @@ test('mobile navigation collapses the hidden Reels slot and restores it with the
     assert.notEqual(p.window.getComputedStyle(slot).display, 'none');
     assert.notEqual(p.window.getComputedStyle(slot.querySelector('a')).display, 'none');
   }
+});
+
+test('Show Stories tab adds one same-tab link to the mobile bar and tracks live settings', async () => {
+  const p = page(`<div id="bar">
+    <div><span><div><a href="/">Home</a></div></span></div>
+    <div><span><div><a href="/explore/">Search</a></div></span></div>
+    <div id="reels"><span><div><a href="/reels/">Reels</a></div></span></div>
+    <div><span><div><a href="/direct/inbox/">Messages</a></div></span></div>
+  </div><main><a href="/reels/">Reels</a></main>`, '/?variant=following', {});
+  const links = () => p.document.querySelectorAll('a[aria-label="Stories"]');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(links().length, 0);
+  p.change({ showStoriesTab: { newValue: true } });
+  const tab = links()[0];
+  assert.ok(tab, 'Stories link');
+  assert.equal(tab.parentElement.id, 'bar');
+  assert.equal(tab.nextElementSibling.id, 'reels');
+  assert.equal(tab.href, 'https://www.instagram.com/#jf-stories');
+  assert.equal(tab.target, '');
+  assert.equal(tab.hasAttribute('aria-current'), false);
+  assert.notEqual(p.window.getComputedStyle(tab).display, 'none');
+  // Let the browser handle this link. jsdom has no cross-document navigation.
+  let handled;
+  tab.addEventListener('click', event => {
+    handled = event.defaultPrevented;
+    event.preventDefault();
+  });
+  tab.click();
+  assert.equal(handled, false);
+  assert.deepEqual(p.redirects, []);
+  p.change({ blockReels: { newValue: false } });
+  assert.equal(links().length, 1);
+  assert.equal(links()[0], tab);
+  p.change({ hideStories: { newValue: true } });
+  assert.equal(links().length, 0);
+  p.change({ hideStories: { newValue: false } });
+  assert.equal(links().length, 1);
+  p.change({ showStoriesTab: { newValue: false } });
+  assert.equal(links().length, 0);
+});
+
+test('the Stories grid keeps the native mobile bar and Home returns to Following', async () => {
+  const p = page(`<div id="bar">
+    <div><span><div><a href="/" id="home"><svg aria-label="Home"><path fill="currentColor"/></svg></a></div></span></div>
+    <div><span><div><a href="/explore/">Search</a></div></span></div>
+    <div id="reels"><span><div><a href="/reels/">Reels</a></div></span></div>
+    <div><span><div><a href="/direct/inbox/">Messages</a></div></span></div>
+  </div><main><article>Feed</article></main>`, '/#jf-stories', { showStoriesTab: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const bar = p.document.getElementById('bar');
+  const stories = bar.querySelector('[aria-label="Stories"]');
+  assert.equal(stories?.getAttribute('aria-current'), 'page');
+  const homeIcon = bar.querySelector('svg path');
+  // jsdom serializes SVG paint "none" as transparent black.
+  const unfilled = /^(none|rgba\(0, 0, 0, 0\))$/;
+  assert.match(p.window.getComputedStyle(homeIcon).fill, unfilled);
+  assert.doesNotMatch(p.window.getComputedStyle(homeIcon).stroke, unfilled);
+  for (const node of bar.querySelectorAll('a:not([href="/reels/"])')) {
+    assert.equal(p.window.getComputedStyle(node).visibility, 'visible', node.href);
+  }
+  assert.equal(p.window.getComputedStyle(p.document.querySelector('article')).visibility, 'hidden');
+  const reels = p.document.getElementById('reels');
+  assert.equal(p.window.getComputedStyle(reels).display, 'none');
+  p.change({ blockReels: { newValue: false } });
+  assert.notEqual(p.window.getComputedStyle(reels).display, 'none');
+  const home = p.document.getElementById('home');
+  assert.equal(home.href, 'https://www.instagram.com/?variant=following');
+  home.click();
+  assert.deepEqual(p.redirects, [home.href]);
+  p.window.history.pushState({}, '', '/explore/');
+  p.window.dispatchEvent(new p.window.PopStateEvent('popstate'));
+  assert.equal(stories.hasAttribute('aria-current'), false);
+  assert.doesNotMatch(p.window.getComputedStyle(homeIcon).fill, unfilled);
+  assert.equal(homeIcon.getAttribute('fill'), 'currentColor');
+  assert.equal(p.document.querySelector('[data-jf-stories]'), null);
+});
+
+test('Stories waits for Instagram to finish loading its navigation before inserting a link', async () => {
+  const p = page(`<nav><div><span><div><a href="/reels/">Reels</a></div></span></div>
+    <div><span><div><a href="/explore/">Search</a></div></span></div></nav>`, '/?variant=following', { showStoriesTab: true });
+  Object.defineProperty(p.document, 'readyState', { value: 'loading', configurable: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(p.document.querySelector('[data-jf-stories-tab]'), null);
+  Object.defineProperty(p.document, 'readyState', { value: 'complete' });
+  p.window.dispatchEvent(new p.window.Event('load'));
+  assert.equal(p.document.querySelectorAll('[data-jf-stories-tab]').length, 1);
+});
+
+test('Stories follows Instagram from the bottom bar to the desktop sidebar without duplication', async () => {
+  const slot = (href, label) => `<div><span><div><a href="${href}">${label}</a></div></span></div>`;
+  const home = slot('/', 'Home');
+  const search = slot('/explore/', 'Search');
+  const reels = slot('/reels/', 'Reels');
+  const p = page(`<div id="bar">${home}${search}${reels}</div>`, '/?variant=following', { showStoriesTab: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.ok(p.document.querySelector('a[aria-label="Stories"]'));
+  p.document.getElementById('bar').innerHTML = home + reels + slot('/direct/inbox/', 'Messages') + search;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const links = p.document.querySelectorAll('a[aria-label="Stories"]');
+  assert.equal(links.length, 1);
+  assert.equal(links[0].previousElementSibling.textContent, 'Home');
+  assert.equal(links[0].nextElementSibling.textContent, 'Reels');
+  assert.equal(links[0].target, '');
+  p.change({ showStoriesTab: { newValue: false } });
+  assert.equal(p.document.querySelector('a[aria-label="Stories"]'), null);
+});
+
+test('the Stories grid keeps desktop navigation visible without reserving bottom bar space', async () => {
+  const p = page(`<div><div><span><div><a href="/">Home</a></div></span></div>
+    <div><span><div><a href="/reels/">Reels</a></div></span></div>
+    <div><span><div><a href="/explore/">Search</a></div></span></div></div>
+    <main><article>Feed</article></main>`, '/#jf-stories', { showStoriesTab: true });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const stories = p.document.querySelector('a[aria-label="Stories"]');
+  assert.equal(stories?.getAttribute('aria-current'), 'page');
+  assert.equal(p.window.getComputedStyle(stories).visibility, 'visible');
+  assert.equal(p.window.getComputedStyle(p.document.querySelector('a')).visibility, 'visible');
+  assert.equal(p.document.documentElement.hasAttribute('data-jf-has-stories-bar'), false);
+  assert.equal(p.window.getComputedStyle(p.document.querySelector('article')).visibility, 'hidden');
 });
 
 test('a link Instagram retargets to a Reel is hidden off Following', async () => {
