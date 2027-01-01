@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 const exec = promisify(execFile);
 
-test('npm amo reads Just Following with Watchbox’s short-lived JWT authentication', { timeout: 10000 }, async t => {
+test('npm amo targets the original Just Following listing with short-lived JWT authentication', { timeout: 10000 }, async t => {
   const requests = [];
   const server = createServer((req, res) => {
     requests.push({ method: req.method, url: req.url, authorization: req.headers.authorization });
@@ -30,7 +30,7 @@ test('npm amo reads Just Following with Watchbox’s short-lived JWT authenticat
   assert.equal(requests.length, 1);
   const [request] = requests;
   assert.equal(request.method, 'GET');
-  assert.equal(request.url, '/api/v5/addons/addon/just-following%40esoxjem.com/');
+  assert.equal(request.url, '/api/v5/addons/addon/just-following%40local.just-following/');
   const [header, payload, signature] = request.authorization.slice('JWT '.length).split('.');
   const claims = JSON.parse(Buffer.from(payload, 'base64url'));
   assert.equal(claims.iss, env.WEB_EXT_API_KEY);

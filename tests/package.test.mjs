@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 
-test('Firefox package runs only on Instagram with no data collection', () => {
+test('Firefox package keeps the original add-on ID and runs only on Instagram with no data collection', () => {
   const path = new URL('../extension/manifest.json', import.meta.url);
   assert.ok(existsSync(path), 'Firefox manifest is missing');
   const manifest = JSON.parse(readFileSync(path, 'utf8'));
   assert.equal(manifest.name, 'Just Following');
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.browser_specific_settings.gecko.id, 'just-following@esoxjem.com');
+  assert.equal(manifest.browser_specific_settings.gecko.id, 'just-following@local.just-following');
   assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions.required, ['none']);
   assert.deepEqual(manifest.content_scripts[0].matches, ['https://www.instagram.com/*', 'https://instagram.com/*']);
   assert.equal(manifest.content_scripts[0].run_at, 'document_start');

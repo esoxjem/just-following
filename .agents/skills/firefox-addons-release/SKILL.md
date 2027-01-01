@@ -23,10 +23,15 @@ Read `extension/manifest.json` and the store files before changing release metad
 - `store/firefox/icons/just-following-128.png`: PNG store icon rendered from the extension SVG.
 
 Keep listing fields in both JSON files aligned with the manifest and actual behavior.
-Preserve the extension ID. Describe Reels in Following and deliberately opened
-profiles accurately, disclose English-interface filtering and direct-video-link
-behavior, and request only verified platform compatibility. The current submission
-targets desktop Firefox.
+Describe Reels in Following and deliberately opened profiles accurately, disclose
+English-interface filtering and direct-video-link behavior, and request only
+verified platform compatibility. The current submission targets desktop Firefox.
+
+Keep the original Firefox ID `just-following@local.just-following` permanently.
+The `local` suffix is part of the published ID. Firefox delivers updates by ID.
+Before signing or editing the listing, run `npm run amo -- get` and verify that
+the ID above resolves to AMO listing `3100948` (slug `just-following`).
+The duplicate listing `just-following1` is reserved for migration notices.
 
 Run the release checks and rebuild:
 
